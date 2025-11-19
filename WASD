@@ -1,0 +1,110 @@
+local Players = game:GetService("Players") -- เปลี่ยนเป็น Players service
+local localPlayer = Players.LocalPlayer
+local starterGui = game:GetService("StarterGui") -- เพิ่ม StarterGui service
+local RunService = game:GetService("RunService") -- เพิ่ม RunService service
+
+local character = localPlayer.Character or localPlayer.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local hrp = character:WaitForChild("HumanoidRootPart")
+local cam = workspace.CurrentCamera
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "PCArrowControls"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = localPlayer:WaitForChild("PlayerGui")
+
+local buttonSize = 80
+local buttonUDim = UDim2.new(0, buttonSize, 0, buttonSize)
+local moveDirection = Vector3.new(0,0,0)
+local speed = 16
+
+local buttons = {
+    -- *** FIX: มึงต้องใช้ Vector3.new() ให้ถูกทุกอัน ไม่งั้นมันจะหา Vector ไม่เจอ ***
+    Up = {Text="↑", Vector=Vector3.new(0,0,1)},
+    Down = {Text="↓", Vector=Vector3.new(0,0,-1)}, -- ถูกแล้ว
+    Left = {Text="←", Vector=Vector3.new(-1,0,0)}, -- ถูกแล้ว
+    Right = {Text="→", Vector=Vector3.new(1,0,0)}, -- ถูกแล้ว
+    Reset = {Text="🚫", Vector=Vector3.new(0,0,0)}
+}
+
+local positions = {
+    Up = UDim2.new(0, 75, 1, -240),
+    Down = UDim2.new(0, 75, 1, -120),
+    Left = UDim2.new(0, 15, 1, -180),
+    Right = UDim2.new(0, 135, 1, -180),
+    Reset = UDim2.new(0, 75, 1, -180)
+}
+
+for name, info in pairs(buttons) do
+    local btn = Instance.new("TextButton")
+    btn.Name = name
+    btn.Text = info.Text
+    btn.Size = buttonUDim
+    btn.Position = positions[name]
+    btn.BackgroundColor3 = (name == "Reset") and Color3.fromRGB(200,50,50) or Color3.fromRGB(50,50,50)
+    btn.TextColor3 = Color3.new(1,1,1)
+    btn.TextScaled = true
+    btn.Parent = screenGui
+    btn.Active = true
+    btn.ZIndex = 10
+
+    if name ~= "Reset" then
+        btn.MouseButton1Down:Connect(function()
+            moveDirection = moveDirection + info.Vector
+        end)
+        btn.MouseButton1Up:Connect(function()
+            moveDirection = moveDirection - info.Vector
+        end)
+    else
+        btn.MouseButton1Click:Connect(function()
+            moveDirection = Vector3.new(0,0,0)
+        end)
+    end
+end
+
+localPlayer.DevEnableMouseLock = true
+
+-- *** Notification Box ***
+starterGui:SetCore("SendNotification", { 
+    Title = "Script Loaded"; 
+    Text = "Script by Uro Hub";
+    Duration = 3; 
+    Icon = "rbxassetid://6729577717&w=150&h=150"}) 
+
+-- *** CRITICAL FIX 1: ฟังก์ชันทำลายทุกอย่าง ***
+local function cleanUpAll()
+    -- คืนค่า DevEnableMouseLock และหยุดการเดิน
+    localPlayer.DevEnableMouseLock = false
+    moveDirection = Vector3.new(0,0,0)
+    if humanoid and humanoid.Parent then humanoid:Move(Vector3.new(0,0,0)) end
+    
+    -- ทำลาย GUI
+    if screenGui then
+        screenGui:Destroy()
+    end
+    -- ไม่ต้องสั่งคืนค่า Core Gui เพราะเราไม่ได้ปิดมันตั้งแต่แรก
+end
+
+-- *** CRITICAL FIX 2: เชื่อมต่อ Died Event กับ Humanoid ตัวแรก ***
+humanoid.Died:Connect(function()
+    cleanUpAll()
+    -- และไม่ต้องมีการเชื่อมต่อ CharacterAdded ใดๆ อีก เพื่อให้มันหายขาด!
+end)
+
+
+-- *** CRITICAL FIX 3: Movement Loop (โค้ดเดิมของมึง) ***
+game:GetService("RunService").RenderStepped:Connect(function()
+    -- เพิ่มเช็คว่า screenGui ยังอยู่ไหม
+    if humanoid and hrp and screenGui.Parent then 
+        local camCF = CFrame.new(hrp.Position, hrp.Position + cam.CFrame.LookVector)
+        local move = (camCF.RightVector * moveDirection.X + camCF.LookVector * moveDirection.Z)
+        
+        move = Vector3.new(move.X,0,move.Z)
+        if move.Magnitude > 0 then
+            move = move.Unit * speed
+        else
+            move = Vector3.new(0,0,0)
+        end
+        humanoid:Move(move)
+    end
+end)
